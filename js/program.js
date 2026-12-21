@@ -117,6 +117,35 @@ export const TEMPLATES = {
   },
 };
 
+// Exercises offered when adding assistance during a session: everything the
+// book's templates use, plus a few common staples.
+const EXTRA_EXERCISES = [
+  'Pull-ups', 'Barbell row', 'Lat pulldown', 'Face pulls', 'Rear lateral raise', 'Shrugs',
+  'Incline bench press', 'Dumbbell military press', 'Barbell curl', 'Front squat',
+  'Romanian deadlift', 'Back raise', 'Ab wheel', 'Weighted sit-ups', 'Side bend', 'Kroc rows',
+];
+
+export function exerciseLibrary() {
+  const names = [];
+  for (const t of Object.values(TEMPLATES)) {
+    for (const list of Object.values(t.lifts)) {
+      for (const a of list) if (!a.mainLift) names.push(a.name);
+    }
+  }
+  return [...new Set([...names, ...EXTRA_EXERCISES])];
+}
+
+// Default sets × reps for an exercise: as a template prescribes it, else 5 × 10.
+export function defaultSetsReps(name) {
+  for (const t of Object.values(TEMPLATES)) {
+    for (const list of Object.values(t.lifts)) {
+      const hit = list.find((a) => a.name === name);
+      if (hit) return { sets: hit.sets, reps: hit.reps };
+    }
+  }
+  return { sets: 5, reps: 10 };
+}
+
 export function templateAssistance(templateKey) {
   const t = TEMPLATES[templateKey] || TEMPLATES.bbb;
   return JSON.parse(JSON.stringify(t.lifts));

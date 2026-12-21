@@ -16,7 +16,9 @@ After the first visit it works without internet.
 
 - **Setup:** enter a weight and the reps you can do with it for each lift. The app estimates your max and sets your training max (TM) to 90% of it.
 - **Next session:** shows warm-up, work sets and assistance with exact weights and the plates per side. Sessions come in order, with no fixed weekdays, so you train whenever you can.
+- **Assistance on the go:** add exercises for today (recent ones first, or type any name), change sets and reps, or remove them. Tick "Also add to future sessions" to keep a new one.
 - **Logging:** tap a set when it's done. For the last set ("5+", "3+", "1+"), enter your reps. The app shows how many reps beat your best estimated max at that weight.
+- **Previous numbers:** each lift shows your top set from last time, and each assistance exercise shows its last weight, reps and sets.
 - **Cycle review:** after the last session of a cycle it proposes new TMs. You can change them before confirming.
 - **History:** a chart of your estimated max per lift, rep records, and every session. You can edit or delete a session.
 - **Bodyweight:** a log with a trend chart. You can also enter it when you finish a session.

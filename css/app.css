@@ -285,3 +285,18 @@ th { color: var(--text-secondary); font-weight: 600; font-size: 0.8125rem; }
   z-index: 30;
   white-space: nowrap;
 }
+
+/* Previous numbers, add-exercise picker */
+.last { color: var(--text-secondary); margin: -4px 0 8px; }
+.assist .last { margin: -2px 0 6px; }
+.assist-meta { display: flex; align-items: baseline; gap: 10px; }
+.link-btn { font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--accent); background: none; border: 0; padding: 4px 2px; min-height: 32px; cursor: pointer; }
+.assist .assist-edit { margin: 4px 0 8px; }
+.assist-edit .grow { flex: 1; }
+.add-btn { margin-top: 8px; }
+.picker { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 220px; overflow-y: auto; margin-bottom: 10px; }
+.chip { font: inherit; font-size: 0.875rem; padding: 8px 12px; min-height: 38px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); cursor: pointer; }
+.picker .inline { margin-bottom: 8px; }
+.check-label { display: flex; align-items: center; gap: 10px; font-size: 0.9375rem; margin: 8px 0; }
+input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; padding: 0; flex: 0 0 22px; accent-color: var(--accent); }

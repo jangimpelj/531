@@ -1,6 +1,6 @@
 import {
   LIFTS, LIFT_NAMES, OPTIONS, SCHEDULES, TEMPLATES, WEEK_LABELS,
-  amrapResults, buildSession, defaultSettings, e1rm, platesPerSide,
+  amrapResults, buildSession, defaultSettings, defaultSetsReps, e1rm, exerciseLibrary, platesPerSide,
   proposeNextTms, repsToBeat, scheduleSessions, templateAssistance, trainingMax,
 } from './program.js';
 import * as db from './db.js';
@@ -110,17 +110,56 @@ function bestE1rms() {
   return out;
 }
 
-function lastAssistWeight(name) {
-  const list = sortedSessions().reverse();
-  for (const s of list) {
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+// Most recent finished session where this assistance exercise had at least one set done.
+function lastAssist(name) {
+  for (const s of sortedSessions().reverse()) {
     for (const l of s.lifts) {
       for (const a of l.assistance || []) {
-        if (a.name === name && a.weight != null && !a.mainLift) return a.weight;
+        const done = a.done.filter(Boolean).length;
+        if (sameName(a.name, name) && done > 0) {
+          return { date: s.date, weight: a.weight, sets: a.sets, reps: a.reps, done };
+        }
       }
     }
   }
   return null;
 }
+
+function lastAssistWeight(name) {
+  const last = lastAssist(name);
+  return last && last.weight != null ? last.weight : null;
+}
+
+// Most recent finished session of a main lift, with its heaviest completed set.
+function lastLift(lift) {
+  for (const s of sortedSessions().reverse()) {
+    const l = s.lifts.find((x) => x.lift === lift);
+    if (!l) continue;
+    const done = l.sets.filter((x) => x.type === 'main' && (x.amrap ? x.actual != null : x.done));
+    if (!done.length) continue;
+    const top = done[done.length - 1];
+    return { date: s.date, week: l.week, weight: top.weight, reps: top.amrap ? top.actual : top.reps };
+  }
+  return null;
+}
+
+// Assistance exercises from history, most recently used first.
+function recentExercises() {
+  const names = [];
+  for (const s of sortedSessions().reverse()) {
+    for (const l of s.lifts) {
+      for (const a of l.assistance || []) {
+        if (!a.mainLift && !names.some((n) => sameName(n, a.name))) names.push(a.name);
+      }
+    }
+  }
+  return names;
+}
+
+// Screen-only state for the Today view (not saved).
+const ui = { adding: null, editing: new Set() };
 
 function sessionTitle(plan) {
   return plan.map(([lift, week]) => `${LIFT_NAMES[lift]} · ${WEEK_LABELS[week]}`).join(' + ');
@@ -246,6 +285,8 @@ function ensureDraft() {
   const d = state.draft;
   if (!d || d.cycle !== s.cycle || d.slot !== s.position || d.schedule !== s.schedule) {
     state.draft = buildSession(s, s.position);
+    ui.adding = null;
+    ui.editing.clear();
     state.draft.date = todayISO();
     for (const l of state.draft.lifts) {
       for (const a of l.assistance) if (!a.mainLift) a.weight = lastAssistWeight(a.name);
@@ -273,7 +314,7 @@ function renderToday() {
     h('p', { class: 'eyebrow' }, `Cycle ${s.cycle} · session ${s.position + 1} of ${queue.length}`),
     h('h1', {}, sessionTitle(queue[s.position]))));
 
-  for (const l of d.lifts) view.append(renderLiftCard(l, best[l.lift]));
+  d.lifts.forEach((l, li) => view.append(renderLiftCard(l, best[l.lift], li)));
 
   const bwInput = decimalInput({ placeholder: unit(), 'aria-label': 'Bodyweight', value: d.bodyweight ?? '', onchange: (e) => { d.bodyweight = num(e.target.value); saveDraft(); } });
   const dateInput = h('input', { type: 'date', value: d.date, 'aria-label': 'Date', onchange: (e) => { d.date = e.target.value || todayISO(); saveDraft(); } });
@@ -290,21 +331,58 @@ function renderToday() {
   return view;
 }
 
-function renderLiftCard(l, best) {
+function renderLiftCard(l, best, li) {
+  const last = lastLift(l.lift);
   const card = h('section', { class: 'card' },
     h('div', { class: 'card-head' },
       h('h2', {}, LIFT_NAMES[l.lift]),
-      h('span', { class: 'muted' }, `${WEEK_LABELS[l.week]} · TM ${W(l.tm)}`)));
+      h('span', { class: 'muted' }, `${WEEK_LABELS[l.week]} · TM ${W(l.tm)}`)),
+    last ? h('p', { class: 'last small' }, `Last time (${fmtDate(last.date)}, ${WEEK_LABELS[last.week]}): top set ${W(last.weight)} × ${last.reps}`) : null);
 
   const sets = h('div', { class: 'sets' });
   for (const set of l.sets) sets.append(set.amrap ? amrapRow(set, best) : setRow(set));
   card.append(sets);
 
-  if (l.assistance.length) {
-    card.append(h('h3', {}, 'Assistance'));
-    for (const a of l.assistance) card.append(assistRow(a));
+  card.append(h('h3', {}, 'Assistance'));
+  l.assistance.forEach((a, ai) => card.append(assistRow(a, l, li, ai)));
+  if (ui.adding === li) card.append(addPicker(l));
+  else {
+    card.append(h('button', { type: 'button', class: 'btn ghost small add-btn', onclick: () => { ui.adding = li; render(); } }, '+ Add exercise'));
   }
   return card;
+}
+
+function addPicker(l) {
+  const form = { name: '', keep: false };
+  const taken = l.assistance.map((a) => a.name);
+  const options = [...recentExercises(), ...exerciseLibrary()]
+    .filter((n, i, all) => all.findIndex((m) => sameName(m, n)) === i)
+    .filter((n) => !taken.some((t) => sameName(t, n)));
+
+  const add = async (raw) => {
+    const name = raw.trim();
+    if (!name) return;
+    const last = lastAssist(name);
+    const { sets, reps } = last ? { sets: last.sets, reps: last.reps } : defaultSetsReps(name);
+    l.assistance.push({ name, sets, reps, weight: last?.weight ?? null, mainLift: false, done: Array(sets).fill(false) });
+    ui.adding = null;
+    saveDraft();
+    if (form.keep) {
+      (state.settings.assistance[l.lift] ||= []).push({ name, sets, reps });
+      await saveSettings();
+    }
+    render();
+  };
+
+  const nameInput = h('input', { type: 'text', placeholder: 'Other exercise', 'aria-label': 'Exercise name', autocapitalize: 'sentences', oninput: (e) => { form.name = e.target.value; } });
+  return h('div', { class: 'picker' },
+    h('p', { class: 'label' }, 'Add for this session. Recently used come first.'),
+    h('div', { class: 'chips' }, options.map((n) => h('button', { type: 'button', class: 'chip', onclick: () => add(n) }, n))),
+    h('div', { class: 'inline' }, nameInput, h('button', { type: 'button', class: 'btn', onclick: () => add(form.name) }, 'Add')),
+    h('label', { class: 'check-label' },
+      h('input', { type: 'checkbox', onchange: (e) => { form.keep = e.target.checked; } }),
+      `Also add to future ${LIFT_NAMES[l.lift]} sessions`),
+    h('button', { type: 'button', class: 'btn ghost small', onclick: () => { ui.adding = null; render(); } }, 'Cancel'));
 }
 
 function setRow(set) {
@@ -352,12 +430,41 @@ function amrapRow(set, best) {
       h('button', { type: 'button', class: 'step', 'aria-label': 'One rep more', onclick: () => change(1) }, '+')));
 }
 
-function assistRow(a) {
+function assistRow(a, l, li, ai) {
   const pct = a.mainLift ? ` · ${Math.round((state.settings.bbbPercent || 0.5) * 100)}% of TM` : '';
+  const key = `${li}:${ai}`;
+  const editing = ui.editing.has(key);
+  const last = lastAssist(a.name);
+  let lastText = null;
+  if (last) {
+    const load = last.weight != null ? `${W(last.weight)} × ${last.reps}` : `${last.reps} reps`;
+    lastText = `Last: ${load} · ${last.done}/${last.sets} sets · ${fmtDate(last.date)}`;
+  }
+  const setCount = (raw) => {
+    const n = Math.min(20, Math.max(1, Math.round(num(raw) || a.sets)));
+    a.done = Array.from({ length: n }, (_, i) => a.done[i] || false);
+    a.sets = n;
+    saveDraft();
+    render();
+  };
   return h('div', { class: 'assist' },
     h('div', { class: 'assist-head' },
       h('span', { class: 'assist-name' }, a.name),
-      h('span', { class: 'muted small' }, `${a.sets} × ${a.reps}${pct}`)),
+      h('span', { class: 'assist-meta' },
+        h('span', { class: 'muted small' }, `${a.sets} × ${a.reps}${pct}`),
+        h('button', {
+          type: 'button',
+          class: 'link-btn',
+          'aria-expanded': String(editing),
+          onclick: () => { if (editing) ui.editing.delete(key); else ui.editing.add(key); render(); },
+        }, editing ? 'Done' : 'Edit'))),
+    lastText ? h('p', { class: 'last small' }, lastText) : null,
+    editing ? h('div', { class: 'assist-edit' },
+      h('input', { type: 'text', inputmode: 'numeric', class: 'reps-input', value: a.sets, 'aria-label': `${a.name} sets`, onchange: (e) => setCount(e.target.value) }),
+      h('span', {}, 'sets ×'),
+      h('input', { type: 'text', inputmode: 'numeric', class: 'reps-input', value: a.reps, 'aria-label': `${a.name} reps`, onchange: (e) => { a.reps = Math.max(1, Math.round(num(e.target.value) || a.reps)); saveDraft(); render(); } }),
+      h('span', { class: 'grow' }, 'reps'),
+      confirmButton('Remove', 'Tap again', () => { l.assistance.splice(ai, 1); ui.editing.clear(); saveDraft(); render(); }, 'danger small')) : null,
     h('div', { class: 'assist-row' },
       decimalInput({ class: 'weight-input', placeholder: unit(), 'aria-label': `${a.name} weight`, value: a.weight ?? '', onchange: (e) => { a.weight = num(e.target.value); saveDraft(); } }),
       h('div', { class: 'dots' }, a.done.map((done, i) => h('button', {
