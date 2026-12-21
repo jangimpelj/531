@@ -1,0 +1,7 @@
+# The book is copyrighted: never commit it.
+*.epub
+*.pdf
+
+__pycache__/
+.DS_Store
+Thumbs.db
